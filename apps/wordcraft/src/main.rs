@@ -640,8 +640,23 @@ fn run_with_visible_root_fallback(
     use std::sync::atomic::Ordering::Relaxed;
     let creator = std::rc::Rc::new(std::cell::RefCell::new(Some(creator)));
     let name = wordcraft_ui_egui::os_window::name_for(wordcraft_ui_egui::os_window::identity());
-    let run = |options: eframe::NativeOptions| {
+    let run = |mut options: eframe::NativeOptions| {
         let creator = creator.clone();
+        // Request limits compatible with the active adapter so GPUs missing
+        // full WebGPU downlevel flags (e.g., Raspberry Pi V3D) can initialize.
+        if let eframe::egui_wgpu::WgpuSetup::CreateNew(create_new) = &mut options.wgpu_options.wgpu_setup {
+            create_new.device_descriptor = std::sync::Arc::new(|adapter| {
+                eframe::wgpu::DeviceDescriptor {
+                    label: Some("eframe device"),
+                    required_features: eframe::wgpu::Features::default(),
+                    required_limits: eframe::wgpu::Limits::downlevel_defaults()
+                        .using_resolution(adapter.limits()),
+                    memory_hints: Default::default(),
+                    experimental_features: Default::default(),
+                    trace: Default::default(),
+                }
+            });
+        }
         eframe::run_native(
             name,
             options,
